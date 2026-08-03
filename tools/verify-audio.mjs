@@ -22,6 +22,17 @@ for (let i = 0; i < 100; i++) {
 }
 
 const out = { errors: [], warnings: [] };
+// The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
 const browser = await chromium.launch({
   args: ['--use-gl=angle', '--use-angle=metal', '--autoplay-policy=no-user-gesture-required'],
 });
@@ -34,6 +45,7 @@ page.on('pageerror', (e) => out.errors.push(`PAGEERROR: ${e.message}`));
 
 await page.goto(`http://localhost:${PORT}/?debug`, { waitUntil: 'load', timeout: 45000 });
 await page.waitForFunction(() => !!globalThis.game, null, { timeout: 60000 });
+await dismissMenu(page);
 
 // A real gesture, so the context boots exactly as it would for a player.
 await page.mouse.click(640, 360);

@@ -23,6 +23,17 @@ const OUT = arg('out', 'shots/grip/check');
 const POSE = arg('pose', 'idle');
 fs.mkdirSync(OUT, { recursive: true });
 
+// The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 900, height: 900 }, deviceScaleFactor: 2 });
 const errors = [];
@@ -30,6 +41,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 
 await page.goto(`${BASE}/?debug`, { waitUntil: 'load', timeout: 60000 });
 await page.waitForFunction(() => !!globalThis.game, null, { timeout: 60000 });
+await dismissMenu(page);
 await page.waitForTimeout(2400);
 
 await page.evaluate((pose) => {

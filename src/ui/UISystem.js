@@ -15,6 +15,7 @@ import { HurtCompass } from './HurtCompass.js';
 import { PauseMenu } from './PauseMenu.js';
 import { BossBar } from './BossBar.js';
 import { VictoryScreen } from './VictoryScreen.js';
+import { MainMenu } from './MainMenu.js';
 
 const DEATH_DELAY = 1.15;     // let the death animation land before the verdict
 
@@ -53,8 +54,9 @@ export class UISystem {
   #vignette; #flash; #flashA;
 
   #loading; #health; #combo; #dmg; #banner; #gameOver; #hints; #reticle; #pause; #compass;
-  #bossBar; #victory;
+  #bossBar; #victory; #menu;
   #won = false;
+  #inMenu = false;
 
   #unsubs = [];
   #onKey = null; #onResize = null;
@@ -135,6 +137,8 @@ export class UISystem {
         this.#ctx?.events.emit(EV.ENDLESS_START, {});
       },
     });
+    this.#menu = new MainMenu(this.#root, { onStart: () => this.#startRun() });
+    this.#menu.bind(ctx);
     this.#gameOver = new GameOverScreen(this.#root, () => this.#requestRestart());
     this.#pause = new PauseMenu(this.#root, {
       onResume: () => { this.#pausedByLockLoss = false; this.setPaused(false); },
@@ -155,6 +159,13 @@ export class UISystem {
     // Pause needs its own key listener: while paused the engine loop is stopped,
     // so nothing is polling Input any more.
     this.#onKey = (e) => {
+      if (this.#inMenu) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          this.#menu?.start();
+        }
+        return;   // no pausing a run that has not begun
+      }
       if (e.code !== 'Escape' && e.code !== 'KeyP') return;
       if (this.#gameOver?.visible) return;
       e.preventDefault();
@@ -168,6 +179,36 @@ export class UISystem {
     addEventListener('keydown', this.#onKey);
   }
 
+  /**
+   * Hold the run at the front door.
+   *
+   * The engine is stopped rather than merely ignored, so nothing spawns, no
+   * timer advances, and the arena behind the scrim is the frame it had already
+   * drawn. The HUD is hidden outright: a health bar and a wave counter behind a
+   * title screen advertise a run that has not started.
+   */
+  #openMenu() {
+    if (this.#inMenu || this.#dead) return;
+    this.#inMenu = true;
+    this.#hudLayer.classList.add('dim');
+    this.#menu?.show();
+    this.#ctx?.engine?.stop?.();
+  }
+
+  #startRun() {
+    if (!this.#inMenu) return;
+    this.#inMenu = false;
+    this.#hudLayer.classList.remove('dim');
+    // The wave director has been sitting in warmup with a stopped clock; reset
+    // so the first wave gets its full intro beat rather than firing instantly.
+    this.#ctx?.get('ai')?.waves?.reset?.();
+    this.#ctx?.engine?.start?.();
+    // Audio needs a user gesture, and clicking Start is one — but the click
+    // landed on a DOM button, so nudge the context here too.
+    const ac = this.#ctx?.get('audio')?.ac;
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
+  }
+
   #on(type, fn) { this.#unsubs.push(this.#ctx.events.on(type, fn)); }
 
   #subscribe(ctx) {
@@ -176,6 +217,11 @@ export class UISystem {
     this.#on(EV.READY, () => {
       this.#ready = true;
       this.#loading?.finish();
+      // Deferred two frames on purpose: READY fires inside engine.init(), before
+      // start(), so stopping the engine immediately would leave a black canvas
+      // behind the menu. Letting it draw first means the arena itself is the
+      // backdrop, which is the best thing the game has to show.
+      setTimeout(() => this.#openMenu(), 120);
       this.#hudLayer.style.opacity = '';
       this.#hudLayer.animate(
         [{ opacity: 0, transform: 'translateY(1.4vmin)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -307,7 +353,7 @@ export class UISystem {
     // lock now resumes, but only if the lock is why we paused: a deliberate
     // Escape must still leave the menu up.
     this.#on('input:pointerlock', (locked) => {
-      if (!this.#ready || this.#dead) return;
+      if (!this.#ready || this.#dead || this.#inMenu) return;
       if (!locked) {
         // Only treat a dropped lock as "the player left". Chrome releases the
         // lock on its own while the window is still focused and the player is
@@ -524,6 +570,7 @@ export class UISystem {
     this.#reticle?.dispose();
     this.#compass?.dispose();
     this.#pause?.dispose();
+    this.#menu?.dispose?.();
     this.#bossBar?.dispose?.();
     this.#victory?.dispose?.();
     this.#fxLayer.remove();

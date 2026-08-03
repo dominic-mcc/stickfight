@@ -721,6 +721,112 @@ export function CSS() {
 }
 #ui-root .keys { display: flex; align-items: center; gap: 0.45vmin; }
 
+
+/* =================================================================== main menu */
+#ui-root .mm {
+  position: absolute; inset: 0; display: none; place-items: center;
+  pointer-events: none; z-index: 90;
+}
+#ui-root .mm.on { display: grid; pointer-events: auto; }
+#ui-root .mm-scrim {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, rgba(30,16,42,0.72), rgba(6,4,12,0.95) 76%);
+  /* No backdrop-filter here. A blur(3px) on this scrim cost ~20fps for the whole
+     session -- measured 39fps vs 60 -- because Chromium keeps the compositing
+     layer alive even after the menu goes display:none. The gradient alone
+     separates the panel from the arena perfectly well. */
+}
+#ui-root .mm-panel {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  gap: 1.1vmin; padding: 3vmin 4vmin 2.4vmin;
+  width: min(96vmin, 94vw); max-height: 94vh;
+}
+#ui-root .mm-head { text-align: center; }
+#ui-root .mm-t {
+  font: 900 clamp(34px, 8.6vmin, 104px)/0.92 var(--f-display);
+  letter-spacing: 0.01em; color: var(--paper);
+  transform: skewX(var(--skew));
+  animation: mmIn 760ms var(--e-slam, cubic-bezier(0.16,1.4,0.3,1)) both;
+}
+#ui-root .mm-t em { color: var(--amber); font-style: normal; }
+@keyframes mmIn {
+  0% { opacity: 0; transform: skewX(var(--skew)) translateY(2vmin) scale(0.84); }
+  100% { opacity: 1; transform: skewX(var(--skew)) translateY(0) scale(1); }
+}
+#ui-root .mm-sub { margin-top: 0.6vmin; color: var(--amber-hot); letter-spacing: 0.26em; }
+
+/* PLAY is the loudest element on the screen, by a wide margin. */
+#ui-root .mm-play { margin: 0.8vmin 0 0.4vmin; transform: scale(1.18); }
+#ui-root .mm-play span { letter-spacing: 0.16em; }
+
+#ui-root .mm-tabs { display: flex; gap: 0.5vmin; flex-wrap: wrap; justify-content: center; margin-top: 1.2vmin; }
+#ui-root .mm-tab {
+  appearance: none; cursor: pointer;
+  font: 800 clamp(9px, 1.15vmin, 13px)/1 var(--f-ui);
+  letter-spacing: 0.18em; text-transform: uppercase;
+  color: rgba(255,244,224,0.5);
+  background: rgba(255,244,224,0.05);
+  border: 0; border-bottom: 2px solid transparent;
+  padding: 0.75vmin 1.5vmin; border-radius: 3px 3px 0 0;
+  transition: color 0.16s var(--e-out), background 0.16s var(--e-out), border-color 0.16s var(--e-out);
+}
+#ui-root .mm-tab:hover { color: var(--paper); background: rgba(255,244,224,0.09); }
+#ui-root .mm-tab.on { color: var(--paper); border-bottom-color: var(--gold); background: rgba(255,244,224,0.11); }
+#ui-root .mm-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+#ui-root .mm-body {
+  width: 100%; margin-top: 0.4vmin; padding: 1.6vmin 2vmin;
+  background: rgba(10,7,18,0.55);
+  border: 1px solid rgba(255,244,224,0.10);
+  border-radius: 4px;
+  overflow-y: auto; max-height: 46vh;
+}
+#ui-root .mm-view { display: flex; flex-direction: column; gap: 1.1vmin; }
+/* The hidden attribute sets display:none in the UA sheet, which an author
+   display:flex silently beats -- so every panel rendered at once. Restore it.
+   NOTE: no backticks in here; this stylesheet lives in a JS template literal. */
+#ui-root .mm-view[hidden] { display: none; }
+
+#ui-root .mm-brief { display: grid; grid-template-columns: minmax(13vmin, 15vmin) 1fr; gap: 1.4vmin; align-items: baseline; }
+#ui-root .mm-brief-k { color: var(--gold); }
+#ui-root .mm-brief-t {
+  margin: 0; color: rgba(255,244,224,0.82);
+  font: 500 clamp(11px, 1.45vmin, 17px)/1.5 var(--f-ui);
+}
+
+#ui-root .mm-ctrls { display: flex; flex-direction: column; gap: 0.5vmin; }
+#ui-root .mm-ctrl {
+  display: grid; grid-template-columns: minmax(16vmin, 24vmin) 1fr auto;
+  gap: 1.2vmin; align-items: center;
+  padding: 0.42vmin 0.6vmin; border-left: 2px solid var(--gold);
+  background: rgba(255,244,224,0.04);
+}
+#ui-root .mm-keys, #ui-root .mm-pad { display: flex; align-items: center; gap: 0.35vmin; }
+#ui-root .mm-ctrl-l { color: rgba(255,244,224,0.72); }
+#ui-root .mm-pad { opacity: 0.62; }
+#ui-root .mm-note { margin: 0.8vmin 0 0; color: rgba(255,244,224,0.36); line-height: 1.6; }
+
+#ui-root .mm-sec { color: var(--gold); margin: 0.4vmin 0 0.2vmin; }
+#ui-root .mm-quality { display: flex; gap: 0.5vmin; }
+#ui-root .mm-q {
+  appearance: none; cursor: pointer; flex: 1;
+  font: 800 clamp(9px, 1.15vmin, 13px)/1 var(--f-ui);
+  letter-spacing: 0.16em; text-transform: uppercase;
+  color: rgba(255,244,224,0.55);
+  background: rgba(255,244,224,0.06);
+  border: 2px solid rgba(10,7,18,0.8); border-radius: 3px;
+  padding: 0.8vmin 0;
+  transition: color 0.16s var(--e-out), background 0.16s var(--e-out);
+}
+#ui-root .mm-q:hover { color: var(--paper); background: rgba(255,244,224,0.11); }
+#ui-root .mm-q.on { color: var(--ink); background: linear-gradient(180deg, var(--amber), var(--amber-hot)); }
+#ui-root .mm-q:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+#ui-root .mm-about { display: flex; flex-direction: column; gap: 1.6vmin; align-items: center; text-align: center; }
+#ui-root .mm-credit { margin-top: 0.4vmin; }
+#ui-root .mm-foot { margin-top: 0.6vmin; color: rgba(255,244,224,0.34); }
+#ui-root .mm-foot b { color: var(--paper); }
+
 /* ------------------------------------------------------------------ credits */
 /* Quiet by default and warm on the accent word, so it reads as a signature
    rather than as UI competing with the game. */

@@ -33,6 +33,17 @@ for (let i = 0; i < 100; i++) {
 }
 
 const out = { errors: [] };
+// The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('console', (m) => { if (m.type() === 'error') out.errors.push(m.text()); });
@@ -40,6 +51,7 @@ page.on('pageerror', (e) => out.errors.push(`PAGEERROR: ${e.message}`));
 
 const boot = async () => {
   await page.waitForFunction(() => !!globalThis.game, null, { timeout: 60000 });
+await dismissMenu(page);
   await page.waitForTimeout(1400);
   await page.evaluate(() => { globalThis.__sentinel = 1; });
 };
@@ -48,10 +60,11 @@ await page.goto(`${BASE}/?debug`, { waitUntil: 'load', timeout: 45000 });
 await boot();
 
 // --- path 1: pause menu -> Restart run -------------------------------------
+await dismissMenu(page);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(600);
 out.pauseMenuVisible = await page.evaluate(() =>
-  !!document.querySelector('#ui-root .row[data-k="voiceGain"]')?.getBoundingClientRect().width);
+  !!document.querySelector('#ui-root .ov.pz')?.classList.contains('on'));
 out.engineStoppedWhilePaused = await page.evaluate(() => {
   const f0 = globalThis.game.clock.frame;
   return new Promise((r) => setTimeout(() => r(globalThis.game.clock.frame === f0), 300));
@@ -59,6 +72,10 @@ out.engineStoppedWhilePaused = await page.evaluate(() => {
 
 await page.click('#ui-root [data-a="restart"]');
 await page.waitForTimeout(2500);
+// A restart reloads, and a fresh load now opens the main menu with the engine
+// stopped — which is correct. Walk through it before asking whether the game
+// is running, or we would be asserting that the title screen plays itself.
+await dismissMenu(page);
 out.pauseRestart = {
   reloaded: await page.evaluate(() => globalThis.__sentinel === undefined),
   running: await page.evaluate(() => {
@@ -79,6 +96,7 @@ await page.evaluate(() => {
   [...document.querySelectorAll('#ui-root button')].find((x) => /try again/i.test(x.textContent))?.click();
 });
 await page.waitForTimeout(2500);
+await dismissMenu(page);
 out.deathRestart = {
   reloaded: await page.evaluate(() => globalThis.__sentinel === undefined),
   running: await page.evaluate(() => {
