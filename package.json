@@ -1,0 +1,32 @@
+{
+  "name": "stick-fight",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "assets:rig": "node tools/convert-rig.mjs 20260803014211_e7f6beed.fbx",
+    "assets:tex": "python3 tools/optimize-textures.py .tex-src public/textures 2048",
+    "shot": "node tools/screenshot.mjs",
+    "assets:audio": "bash tools/prepare-audio.sh",
+    "verify:audio": "node tools/verify-audio.mjs",
+    "verify:keyboard": "node tools/verify-keyboard.mjs",
+    "verify:restart": "node tools/verify-restart.mjs",
+    "serve": "node tools/serve.mjs --port 5173 --dir dist",
+    "verify:audio-recovery": "node tools/verify-audio-recovery.mjs",
+    "verify:pickups": "node tools/verify-pickups.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1",
+    "vite": "^8.2.0"
+  },
+  "private": true
+}

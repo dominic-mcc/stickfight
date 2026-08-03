@@ -1,0 +1,56 @@
+{
+  "source": "20260803014211_e7f6beed.fbx",
+  "generated": "tools/convert-rig.mjs",
+  "verticesRaw": 149922,
+  "vertices": 32617,
+  "triangles": 49974,
+  "bones": 28,
+  "boneNames": [
+    "root",
+    "Hips",
+    "LeftUpLeg",
+    "LeftLeg",
+    "LeftFoot",
+    "LeftToeBase",
+    "LeftToeBase_end",
+    "RightUpLeg",
+    "RightLeg",
+    "RightFoot",
+    "RightToeBase",
+    "RightToeBase_end",
+    "Spine",
+    "Spine1",
+    "Spine2",
+    "Neck",
+    "Head",
+    "Head_end",
+    "LeftShoulder",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "LeftHand_end",
+    "RightShoulder",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "RightHand_end"
+  ],
+  "hasUV": true,
+  "hasNormal": true,
+  "hasSkinIndex": true,
+  "appliedScale": 0.009204174472134707,
+  "heightMetres": 1.8,
+  "bounds": {
+    "min": [
+      -0.7307,
+      0,
+      -0.1985
+    ],
+    "max": [
+      0.7307,
+      1.8,
+      0.1985
+    ]
+  },
+  "glbBytes": 2163700
+}

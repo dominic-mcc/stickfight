@@ -1,0 +1,12 @@
+node_modules
+dist
+
+# Capture output from tools/screenshot.mjs and the review agents. Regenerable,
+# and it reached 8GB during the multi-agent review passes.
+shots/
+
+# Source FBX (27MB). The pipeline output in public/models is what the game
+# loads; regenerate with `npm run assets:rig`.
+*.fbx
+
+.DS_Store
