@@ -1,0 +1,61 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Pages needs these; the default GITHUB_TOKEN has neither.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Never let two deploys race. In-progress runs finish so a half-written site is
+# never published, but queued ones collapse to the newest commit.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # The game loads models, textures and audio at runtime from public/, which
+      # Vite copies into dist/. Fail loudly here rather than shipping a build
+      # that 404s the character on someone else's machine.
+      - name: Verify the bundle carries its assets
+        run: |
+          set -e
+          for f in dist/index.html dist/models/player.glb \
+                   dist/textures/player_basecolor.webp dist/audio/player_death.mp3; do
+            test -f "$f" || { echo "missing $f"; exit 1; }
+          done
+          echo "assets present"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
