@@ -10,6 +10,17 @@ const argv = process.argv.slice(2);
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const BASE = arg('url', 'http://localhost:5173');
 
+// The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errors = [];
@@ -18,6 +29,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
 await page.goto(`${BASE}/?debug`, { waitUntil: 'load', timeout: 60000 });
 await page.waitForFunction(() => !!globalThis.game, null, { timeout: 60000 });
+await dismissMenu(page);
 await page.waitForTimeout(1600);
 
 const out = { errors };

@@ -720,6 +720,229 @@ export function CSS() {
   100% { opacity: 0; transform: skewX(var(--skew)) translateX(-3.4vmin) scale(0.88); filter: brightness(1) blur(4px); }
 }
 #ui-root .keys { display: flex; align-items: center; gap: 0.45vmin; }
+
+
+/* =================================================================== main menu */
+#ui-root .mm {
+  position: absolute; inset: 0; display: none; place-items: center;
+  pointer-events: none; z-index: 90;
+}
+#ui-root .mm.on { display: grid; pointer-events: auto; }
+#ui-root .mm-scrim {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 42%, rgba(30,16,42,0.72), rgba(6,4,12,0.95) 76%);
+  /* No backdrop-filter here. A blur(3px) on this scrim cost ~20fps for the whole
+     session -- measured 39fps vs 60 -- because Chromium keeps the compositing
+     layer alive even after the menu goes display:none. The gradient alone
+     separates the panel from the arena perfectly well. */
+}
+#ui-root .mm-panel {
+  position: relative; display: flex; flex-direction: column; align-items: center;
+  gap: 1.1vmin; padding: 3vmin 4vmin 2.4vmin;
+  width: min(96vmin, 94vw); max-height: 94vh;
+}
+#ui-root .mm-head { text-align: center; }
+#ui-root .mm-t {
+  font: 900 clamp(34px, 8.6vmin, 104px)/0.92 var(--f-display);
+  letter-spacing: 0.01em; color: var(--paper);
+  transform: skewX(var(--skew));
+  animation: mmIn 760ms var(--e-slam, cubic-bezier(0.16,1.4,0.3,1)) both;
+}
+#ui-root .mm-t em { color: var(--amber); font-style: normal; }
+@keyframes mmIn {
+  0% { opacity: 0; transform: skewX(var(--skew)) translateY(2vmin) scale(0.84); }
+  100% { opacity: 1; transform: skewX(var(--skew)) translateY(0) scale(1); }
+}
+#ui-root .mm-sub { margin-top: 0.6vmin; color: var(--amber-hot); letter-spacing: 0.26em; }
+
+/* PLAY is the loudest element on the screen, by a wide margin. */
+#ui-root .mm-play { margin: 0.8vmin 0 0.4vmin; transform: scale(1.18); }
+#ui-root .mm-play span { letter-spacing: 0.16em; }
+
+#ui-root .mm-tabs { display: flex; gap: 0.5vmin; flex-wrap: wrap; justify-content: center; margin-top: 1.2vmin; }
+#ui-root .mm-tab {
+  appearance: none; cursor: pointer;
+  font: 800 clamp(9px, 1.15vmin, 13px)/1 var(--f-ui);
+  letter-spacing: 0.18em; text-transform: uppercase;
+  color: rgba(255,244,224,0.5);
+  background: rgba(255,244,224,0.05);
+  border: 0; border-bottom: 2px solid transparent;
+  padding: 0.75vmin 1.5vmin; border-radius: 3px 3px 0 0;
+  transition: color 0.16s var(--e-out), background 0.16s var(--e-out), border-color 0.16s var(--e-out);
+}
+#ui-root .mm-tab:hover { color: var(--paper); background: rgba(255,244,224,0.09); }
+#ui-root .mm-tab.on { color: var(--paper); border-bottom-color: var(--gold); background: rgba(255,244,224,0.11); }
+#ui-root .mm-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+#ui-root .mm-body {
+  width: 100%; margin-top: 0.4vmin; padding: 1.6vmin 2vmin;
+  background: rgba(10,7,18,0.55);
+  border: 1px solid rgba(255,244,224,0.10);
+  border-radius: 4px;
+  overflow-y: auto; max-height: 46vh;
+}
+#ui-root .mm-view { display: flex; flex-direction: column; gap: 1.1vmin; }
+/* The hidden attribute sets display:none in the UA sheet, which an author
+   display:flex silently beats -- so every panel rendered at once. Restore it.
+   NOTE: no backticks in here; this stylesheet lives in a JS template literal. */
+#ui-root .mm-view[hidden] { display: none; }
+
+#ui-root .mm-brief { display: grid; grid-template-columns: minmax(13vmin, 15vmin) 1fr; gap: 1.4vmin; align-items: baseline; }
+#ui-root .mm-brief-k { color: var(--gold); }
+#ui-root .mm-brief-t {
+  margin: 0; color: rgba(255,244,224,0.82);
+  font: 500 clamp(11px, 1.45vmin, 17px)/1.5 var(--f-ui);
+}
+
+#ui-root .mm-ctrls { display: flex; flex-direction: column; gap: 0.5vmin; }
+#ui-root .mm-ctrl {
+  display: grid; grid-template-columns: minmax(16vmin, 24vmin) 1fr auto;
+  gap: 1.2vmin; align-items: center;
+  padding: 0.42vmin 0.6vmin; border-left: 2px solid var(--gold);
+  background: rgba(255,244,224,0.04);
+}
+#ui-root .mm-keys, #ui-root .mm-pad { display: flex; align-items: center; gap: 0.35vmin; }
+#ui-root .mm-ctrl-l { color: rgba(255,244,224,0.72); }
+#ui-root .mm-pad { opacity: 0.62; }
+#ui-root .mm-note { margin: 0.8vmin 0 0; color: rgba(255,244,224,0.36); line-height: 1.6; }
+
+#ui-root .mm-sec { color: var(--gold); margin: 0.4vmin 0 0.2vmin; }
+#ui-root .mm-quality { display: flex; gap: 0.5vmin; }
+#ui-root .mm-q {
+  appearance: none; cursor: pointer; flex: 1;
+  font: 800 clamp(9px, 1.15vmin, 13px)/1 var(--f-ui);
+  letter-spacing: 0.16em; text-transform: uppercase;
+  color: rgba(255,244,224,0.55);
+  background: rgba(255,244,224,0.06);
+  border: 2px solid rgba(10,7,18,0.8); border-radius: 3px;
+  padding: 0.8vmin 0;
+  transition: color 0.16s var(--e-out), background 0.16s var(--e-out);
+}
+#ui-root .mm-q:hover { color: var(--paper); background: rgba(255,244,224,0.11); }
+#ui-root .mm-q.on { color: var(--ink); background: linear-gradient(180deg, var(--amber), var(--amber-hot)); }
+#ui-root .mm-q:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+#ui-root .mm-about { display: flex; flex-direction: column; gap: 1.6vmin; align-items: center; text-align: center; }
+#ui-root .mm-credit { margin-top: 0.4vmin; }
+#ui-root .mm-foot { margin-top: 0.6vmin; color: rgba(255,244,224,0.34); }
+#ui-root .mm-foot b { color: var(--paper); }
+
+/* ------------------------------------------------------------------ credits */
+/* Quiet by default and warm on the accent word, so it reads as a signature
+   rather than as UI competing with the game. */
+#ui-root .credit {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35vmin;
+  text-align: center;
+}
+#ui-root .credit .cap { color: rgba(255,244,224,0.42); letter-spacing: 0.2em; }
+#ui-root .credit b { color: var(--paper); font-weight: 900; letter-spacing: 0.12em; }
+#ui-root .credit-link { text-decoration: none; transition: color 0.18s var(--e-out); }
+#ui-root .credit-link b { color: var(--gold); }
+#ui-root a.credit-link { pointer-events: auto; cursor: pointer; }
+#ui-root a.credit-link:hover b { color: var(--amber-hot); text-decoration: underline; }
+#ui-root a.credit-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+
+/* Loading screen: pinned to the bottom, clear of the progress block. */
+#ui-root .load .credit {
+  position: absolute; left: 50%; bottom: 3.2vmin; transform: translateX(-50%);
+  width: max-content;
+}
+/* Pause menu: sits under the buttons as a footer. */
+#ui-root .pz-credit { margin-top: 1.6vmin; }
+#ui-root .vic-credit { margin-top: 2.2vmin; }
+
+
+/* ---------------------------------------------------------------- boss bar */
+/* Top-centre, because that is where the eye goes when something enormous
+   arrives, and it must never collide with the wave slab below it. */
+#ui-root .boss {
+  position: absolute; top: 2.2vmin; left: 50%; transform: translate(-50%, 0);
+  width: min(58vmin, 62vw); opacity: 0; display: none;
+}
+#ui-root .boss.on { display: block; }
+/* The .stk stroke clone is absolutely positioned at left:0, which lines up only
+   under left-aligned text — under a centred label it sits off to one side and
+   the name reads doubled. Span the full width and centre the clone too. */
+#ui-root .boss-name::before { left: 0; right: 0; text-align: center; }
+#ui-root .boss-name {
+  text-align: center; margin-bottom: 0.7vmin;
+  font: 900 clamp(12px, 1.9vmin, 24px)/1 var(--f-display);
+  letter-spacing: 0.14em; color: var(--paper);
+}
+#ui-root .boss-track {
+  position: relative; height: clamp(10px, 1.5vmin, 18px);
+  background: rgba(10,7,18,0.82);
+  border: 2px solid rgba(10,7,18,0.95); border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(10,7,18,0.6), inset 0 2px 6px rgba(0,0,0,0.55);
+  overflow: hidden;
+}
+#ui-root .boss-fill, #ui-root .boss-chip {
+  position: absolute; inset: 0; transform-origin: left center;
+  will-change: transform;
+}
+/* Chip sits UNDER the fill and lags it, so a big hit shows a bright wound. */
+#ui-root .boss-chip { background: linear-gradient(180deg, #ffd9a2, #b8452c); opacity: 0.55; }
+#ui-root .boss-fill { background: linear-gradient(180deg, #ff8d5a 0%, #e0392b 55%, #8e1f2a 100%); }
+#ui-root .boss-gloss {
+  position: absolute; inset: 0 0 55% 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.30), rgba(255,255,255,0));
+  pointer-events: none;
+}
+#ui-root .boss.low .boss-track { animation: bossPulse 0.62s ease-in-out infinite; }
+@keyframes bossPulse {
+  0%, 100% { box-shadow: 0 2px 0 rgba(10,7,18,0.6), inset 0 2px 6px rgba(0,0,0,0.55); }
+  50% { box-shadow: 0 0 2.4vmin rgba(255,90,70,0.75), inset 0 2px 6px rgba(0,0,0,0.55); }
+}
+
+/* The finale's announcement runs hotter than an ordinary wave slab. */
+#ui-root .wav.boss .wav-slab {
+  background: linear-gradient(180deg, #3a1220 0%, #200a16 100%);
+  border-color: var(--gold);
+}
+
+/* ----------------------------------------------------------- victory screen */
+#ui-root .vic {
+  position: absolute; inset: 0; display: none; place-items: center;
+  pointer-events: none; z-index: 40;
+}
+#ui-root .vic.on { display: grid; }
+#ui-root .vic-scrim {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(60,26,10,0.62), rgba(8,6,14,0.93) 72%);
+}
+#ui-root .vic-panel {
+  position: relative; text-align: center; padding: 4vmin 6vmin;
+  display: flex; flex-direction: column; align-items: center; gap: 1.1vmin;
+}
+#ui-root .vic-kicker { color: var(--gold); letter-spacing: 0.34em; }
+#ui-root .vic-t {
+  font: 900 clamp(38px, 11vmin, 132px)/0.92 var(--f-display);
+  letter-spacing: 0.02em; color: var(--paper);
+  transform: skewX(-6deg);
+  animation: vicIn 780ms cubic-bezier(0.16,1.5,0.3,1) both;
+}
+@keyframes vicIn {
+  0% { opacity: 0; transform: skewX(-6deg) scale(0.7) translateY(2vmin); }
+  100% { opacity: 1; transform: skewX(-6deg) scale(1) translateY(0); }
+}
+#ui-root .vic-sub { color: rgba(255,244,224,0.66); letter-spacing: 0.16em; }
+#ui-root .vic-stats { margin: 1.6vmin 0 0.6vmin; display: flex; flex-direction: column; gap: 0.5vmin; min-width: min(46vmin, 76vw); }
+#ui-root .vic-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 3vmin;
+  padding: 0.55vmin 1.2vmin;
+  background: rgba(255,244,224,0.045);
+  border-left: 3px solid var(--gold);
+  animation: vicRow 520ms cubic-bezier(0.16,1,0.3,1) both;
+  animation-delay: calc(260ms + var(--i) * 110ms);
+}
+@keyframes vicRow {
+  0% { opacity: 0; transform: translateX(-1.4vmin); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+#ui-root .vic-v { font: 900 clamp(15px, 2.3vmin, 30px)/1 var(--f-display); color: var(--paper); }
+#ui-root .vic-btns { margin-top: 1.8vmin; display: flex; gap: 1.2vmin; pointer-events: auto; }
+#ui-root .vic-foot { margin-top: 1vmin; color: rgba(255,244,224,0.4); letter-spacing: 0.1em; }
+
 /* Separator between alternative bindings ("LMB / J"). Deliberately unstyled as
    punctuation — giving it a cap would imply a key that does not exist. */
 #ui-root .key-or {

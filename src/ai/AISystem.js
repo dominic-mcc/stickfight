@@ -345,7 +345,12 @@ export class AISystem {
 
   // --- spawning ------------------------------------------------------------
 
-  spawn(kind, x, z) {
+  /**
+   * @param {object|null} boss  when set, this spawn is the finale's headliner:
+   *   {scale, healthMul, massMul}. Applied as multipliers on top of the kind's
+   *   authored values so the boss stays recognisably the same creature.
+   */
+  spawn(kind, x, z, boss = null) {
     const def = KINDS[kind];
     if (!def) return null;
     const rng = this.rng;
@@ -360,8 +365,8 @@ export class AISystem {
     // The kind's authored size against the 1.8m player, times a little per-
     // individual variance. Both `radius` and `height` are authored in build
     // units, so everything downstream scales with it automatically.
-    const jitter = rng.range(0.93, 1.09);
-    const sizeScale = (def.scale ?? 1) * jitter;
+    const jitter = boss ? 1 : rng.range(0.93, 1.09);
+    const sizeScale = (def.scale ?? 1) * jitter * (boss?.scale ?? 1);
     const radius = def.radius * sizeScale;
     // Nudge off anything already standing here. Separation would fix it a tick
     // later anyway, but a monster that erupts *through* another one is exactly
@@ -401,8 +406,8 @@ export class AISystem {
       root,
       kind,
       alive: true,
-      health: def.maxHealth,
-      maxHealth: def.maxHealth,
+      health: def.maxHealth * (boss?.healthMul ?? 1),
+      maxHealth: def.maxHealth * (boss?.healthMul ?? 1),
       pos: new THREE.Vector3(x, 0, z),
       vel: new THREE.Vector3(),
       yaw,
@@ -426,7 +431,9 @@ export class AISystem {
       // mass is the denominator of every knockback in the game — folding the
       // art decision into it silently made everything 25% lighter and turned
       // deaths into a rocket launch.
-      mass: def.mass * jitter,
+      // Boss mass is raised so the player cannot simply knock him across the
+      // arena and kite him; he has to be fought where he stands.
+      mass: def.mass * jitter * (boss?.massMul ?? 1),
       sizeScale,
       pitch: clamp(1.55 - def.radius, 0.62, 1.35) * rng.range(0.95, 1.06),
       phase: rng.range(0, TAU),
@@ -445,6 +452,8 @@ export class AISystem {
       visualY: 0,
       tiltX: 0, tiltZ: 0,
       scaleX: 1, scaleY: 1, scaleZ: 1,
+      boss: !!boss,
+      bossName: boss?.name ?? null,
       leanTargetX: 0, leanTargetZ: 0,
       deathScale: 1,
       deadTime: 0,
@@ -561,6 +570,14 @@ export class AISystem {
     // one enemy you have to actually fight instead of mashing.
     const dmg = (m.def.id === KIND.BARON && !heavy) ? amount * 0.55 : amount;
     m.health = Math.max(0, m.health - dmg);
+    // The boss bar is the only readout of how a nine-health-bar fight is going,
+    // so it is pushed on every blow rather than polled.
+    if (m.boss) {
+      this.ctx.events.emit(EV.BOSS_HEALTH, {
+        monster: m,
+        health01: m.maxHealth > 0 ? m.health / m.maxHealth : 0,
+      });
+    }
     if (m.health <= 0) this.#kill(m, m.lastHitX, m.lastHitZ, heavy, true);
     return true;
   }
@@ -879,15 +896,32 @@ export class AISystem {
     this.ctx.events.emit(EV.SHAKE, { amplitude: amp, duration, frequency });
   }
 
-  emitWaveStart(wave, count) {
-    this.ctx.events.emit(EV.WAVE_START, { wave, count });
-    this.ctx.events.emit(EV.SOUND, { id: 'wave_start', pitch: 1, gain: 0.9 });
+  emitWaveStart(wave, count, meta = null) {
+    this.ctx.events.emit(EV.WAVE_START, {
+      wave, count,
+      final: meta?.final ?? 0,
+      isBoss: !!meta?.isBoss,
+      title: meta?.title ?? null,
+    });
+    // The finale announces itself a fifth lower. Same cue, different weight.
+    this.ctx.events.emit(EV.SOUND, { id: 'wave_start', pitch: meta?.isBoss ? 0.72 : 1, gain: 0.9 });
   }
 
-  emitWaveClear(wave) {
-    this.ctx.events.emit(EV.WAVE_CLEAR, { wave });
+  emitWaveClear(wave, final = 0) {
+    this.ctx.events.emit(EV.WAVE_CLEAR, { wave, final });
     this.ctx.events.emit(EV.SOUND, { id: 'wave_clear', pitch: 1, gain: 0.9 });
     this.ctx.events.emit(EV.MUSIC_INTENSITY, { intensity: 0.15 });
+  }
+
+  emitBossSpawn(monster, name) {
+    this.ctx.events.emit(EV.BOSS_SPAWN, { monster, name });
+    this.ctx.events.emit(EV.SHAKE, { amplitude: 0.5, duration: 0.9, frequency: 14 });
+    this.ctx.events.emit(EV.MUSIC_INTENSITY, { intensity: 1 });
+  }
+
+  emitGameWon(wave) {
+    this.ctx.events.emit(EV.GAME_WON, { wave, endless: false });
+    this.ctx.events.emit(EV.MUSIC_INTENSITY, { intensity: 0.1 });
   }
 
   // --- debug / external control -------------------------------------------

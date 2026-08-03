@@ -50,7 +50,18 @@ const report = { scenario: SCENARIO, errors: [], warnings: [], shots: [], fps: n
 try {
   await waitForServer();
 
-  const browser = await chromium.launch({
+  // The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
+const browser = await chromium.launch({
     args: [
       '--use-gl=angle', '--use-angle=metal',
       '--enable-gpu-rasterization', '--ignore-gpu-blocklist',
@@ -75,6 +86,7 @@ try {
   // slow asset decodes don't produce a screenshot of an empty canvas.
   await page.waitForFunction(() => !!globalThis.game, null, { timeout: 60000 })
     .catch(() => report.errors.push('TIMEOUT: window.game never appeared — engine failed to boot'));
+await dismissMenu(page);
 
   await page.waitForTimeout(1500);   // let one full frame settle + textures upload
 

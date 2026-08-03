@@ -8,6 +8,17 @@ import { chromium } from 'playwright';
 const argv = process.argv.slice(2);
 const BASE = argv.indexOf('--url') >= 0 ? argv[argv.indexOf('--url') + 1] : 'http://localhost:5173';
 
+// The main menu gates the run, so every harness has to walk through the front
+// door before it can test anything behind it. Idempotent: a no-op if the menu
+// is already gone.
+const dismissMenu = async (pg) => {
+  await pg.evaluate(() => {
+    const btn = document.querySelector('#ui-root .mm.on [data-a="start"]');
+    if (btn) btn.click();
+  });
+  await pg.waitForTimeout(700);
+};
+
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=metal'] });
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 
@@ -35,6 +46,7 @@ const run = async (label, navigate) => {
   const t0 = Date.now();
   await navigate();
   await page.waitForFunction(() => !!globalThis.game, null, { timeout: 90000 });
+await dismissMenu(page);
   const tEngine = Date.now() - t0;
   // playable == the render loop is actually advancing frames
   await page.waitForFunction(() => (globalThis.game?.clock?.frame ?? 0) > 30, null, { timeout: 90000 });

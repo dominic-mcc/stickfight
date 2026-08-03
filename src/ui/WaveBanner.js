@@ -123,22 +123,40 @@ export class WaveBanner {
   /** True while the slab is on screen and owns the upper-centre band. */
   get active() { return this.#active; }
 
-  /** EV.WAVE_START */
-  announce(wave, count) {
+  /**
+   * EV.WAVE_START
+   *
+   * `final` is the length of the run, and printing it is the single most
+   * important thing on this readout. "WAVE 04" is a number; "WAVE 04 / 10" is
+   * a destination, and a player who can see the end has a reason to reach it.
+   * Endless mode passes final = 0 and falls back to the bare count.
+   */
+  announce(wave, count, meta = null) {
     this.#wave = wave;
     this.#total = Math.max(0, count | 0);
     this.#alive = -1;
 
-    const label = `WAVE ${String(wave).padStart(2, '0')}`;
+    const final = meta?.final | 0;
+    const isBoss = !!meta?.isBoss;
+    const label = isBoss
+      ? 'FINAL WAVE'
+      : `WAVE ${String(wave).padStart(2, '0')}${final ? ` / ${final}` : ''}`;
+
     setStroked(this.#title, label);
-    setText(this.#sub, this.#total > 0
-      ? `${this.#total} MONSTER${this.#total === 1 ? '' : 'S'} INBOUND`
-      : 'INCOMING');
+    setText(this.#sub, meta?.title
+      ? meta.title
+      : (this.#total > 0
+        ? `${this.#total} MONSTER${this.#total === 1 ? '' : 'S'} INBOUND`
+        : 'INCOMING'));
     setClass(this.#root, 'clear', false);
-    this.#anim.effect.updateTiming({ duration: 2500 });
+    setClass(this.#root, 'boss', isBoss);
+    // The finale holds longer: it has a name to read, and it only happens once.
+    this.#anim.effect.updateTiming({ duration: isBoss ? 4200 : 2500 });
     this.#play();
 
-    setStroked(this.#statusN, label);
+    setStroked(this.#statusN, isBoss
+      ? 'FINAL'
+      : `WAVE ${String(wave).padStart(2, '0')}${final ? `/${final}` : ''}`);
     this.#layoutPips(this.#total);
     this.#status.animate(
       [{ opacity: 0, transform: 'translateX(2vmin)' }, { opacity: 1, transform: 'translateX(0)' }],

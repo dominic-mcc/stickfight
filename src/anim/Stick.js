@@ -156,6 +156,33 @@ function buildStubs(rng) {
 }
 
 /**
+ * A leather binding around the grip: a fat barrel of overlapping turns, sized
+ * to roughly fill a closed fist (~9cm long, ~1.6x the shaft radius). Slight
+ * per-turn jitter so it reads as wound cord rather than a machined collar.
+ */
+function buildGripWrap(rng) {
+  const parts = [];
+  const turns = 7;
+  const span = 0.092;                       // metres of shaft covered
+  for (let i = 0; i < turns; i++) {
+    const f = i / (turns - 1);
+    const t = GRIP_AT + (f - 0.5) * (span / LENGTH);
+    const base = radiusAt(t);
+    // Fattest in the middle of the fist, tapering at both ends, so the wrap has
+    // a silhouette instead of being a uniform tube.
+    const bulge = 1.42 + 0.30 * Math.sin(f * Math.PI);
+    const r = base * bulge + 0.004;
+    const g = new THREE.CylinderGeometry(r, r * rng.range(0.94, 1.02), span / turns * 1.35, 9, 1);
+    const m = new THREE.Object3D();
+    spineAt(t, m.position);
+    m.rotation.set(rng.range(-0.06, 0.06), rng.range(0, Math.PI * 2), rng.range(-0.06, 0.06));
+    m.updateMatrix();
+    parts.push({ geometry: g, matrix: m.matrix.clone() });
+  }
+  return parts;
+}
+
+/**
  * Build the stick as a self-contained Object3D whose origin is the grip point.
  * `userData` carries the handles other systems need: tip, butt, and the second
  * grip the left hand IKs onto for two-handed swings.
@@ -167,6 +194,17 @@ export function buildStick(ctx) {
   // merge the stubs into the same buffer so the stick stays one draw call
   const stubs = buildStubs(rng);
   const merged = mergeInto(geo, stubs, new THREE.Color('#5a3d26'));
+
+  // Leather grip wrap, merged into the same buffer (still one draw call).
+  //
+  // The rig has 23 bones and no fingers, so the hand is frozen in its open bind
+  // pose and physically cannot close around anything. A bare shaft passing an
+  // open palm reads as a stick floating next to a hand. A fat wrap at exactly
+  // the grip point fills the space the fingers would occupy and gives the eye
+  // the "held here" cue it is looking for — the standard cheat for a rig
+  // without finger joints, and far cheaper than faking a fist.
+  const wrapParts = buildGripWrap(rng);
+  const withWrap = mergeInto(merged, wrapParts, new THREE.Color('#3b2a1d'));
 
   const render = ctx.get?.('render');
   const mat = render?.makeMaterial
@@ -181,7 +219,7 @@ export function buildStick(ctx) {
     mat.needsUpdate = true;
   }
 
-  const mesh = new THREE.Mesh(merged, mat);
+  const mesh = new THREE.Mesh(withWrap, mat);
   mesh.castShadow = true;
   mesh.receiveShadow = false;   // it is never big enough on screen to matter
   mesh.frustumCulled = false;   // parented to a bone; its bounds lie about where it is

@@ -57,6 +57,14 @@ export class PauseMenu {
               <button class="btn" type="button" data-a="resume"><span>Resume</span></button>
               <button class="btn ghost" type="button" data-a="restart"><span>Restart run</span></button>
             </div>
+            <div class="credit pz-credit">
+              <div class="credit-by cap">created by <b>Noureddine Haouari</b></div>
+              <!-- The one interactive element outside the button row, so it opts
+                   back into pointer events explicitly (#ui-root is none). -->
+              <a class="credit-link cap" href="https://GPT4AR.com" target="_blank" rel="noopener noreferrer">
+                learn more about AI through <b>GPT4AR.com</b>
+              </a>
+            </div>
             <!-- Both schemes are listed, because the menu is the one screen where
                  the player has no way to discover the binding by experimenting. -->
             <div class="pz-hint cap"><b>ESC</b> / <b>P</b> / <b>START</b> to resume &nbsp;&middot;&nbsp; click the arena to recapture the mouse</div>

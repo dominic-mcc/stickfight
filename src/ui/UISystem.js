@@ -13,6 +13,9 @@ import { ControlHints } from './ControlHints.js';
 import { Reticle } from './Reticle.js';
 import { HurtCompass } from './HurtCompass.js';
 import { PauseMenu } from './PauseMenu.js';
+import { BossBar } from './BossBar.js';
+import { VictoryScreen } from './VictoryScreen.js';
+import { MainMenu } from './MainMenu.js';
 
 const DEATH_DELAY = 1.15;     // let the death animation land before the verdict
 
@@ -51,6 +54,9 @@ export class UISystem {
   #vignette; #flash; #flashA;
 
   #loading; #health; #combo; #dmg; #banner; #gameOver; #hints; #reticle; #pause; #compass;
+  #bossBar; #victory; #menu;
+  #won = false;
+  #inMenu = false;
 
   #unsubs = [];
   #onKey = null; #onResize = null;
@@ -59,6 +65,9 @@ export class UISystem {
 
   #ready = false;
   #paused = false;
+  // True when the pause came from the browser dropping pointer lock rather than
+  // from the player asking. Only that kind of pause auto-resumes.
+  #pausedByLockLoss = false;
   #dead = false;
   #deathT = -1;
   #vig = 0;
@@ -119,9 +128,20 @@ export class UISystem {
     this.#banner = new WaveBanner(this.#bannerLayer, this.#hudLayer, (band) => this.#publishBand(band));
     if (!ControlHints.seen()) this.#hints = new ControlHints(this.#hudLayer);
 
+    this.#bossBar = new BossBar(this.#hudLayer);
+    this.#victory = new VictoryScreen(this.#root, {
+      onRestart: () => this.#requestRestart(),
+      onEndless: () => {
+        this.#won = false;
+        this.#ctx?.get('ai')?.waves?.continueEndless?.();
+        this.#ctx?.events.emit(EV.ENDLESS_START, {});
+      },
+    });
+    this.#menu = new MainMenu(this.#root, { onStart: () => this.#startRun() });
+    this.#menu.bind(ctx);
     this.#gameOver = new GameOverScreen(this.#root, () => this.#requestRestart());
     this.#pause = new PauseMenu(this.#root, {
-      onResume: () => this.setPaused(false),
+      onResume: () => { this.#pausedByLockLoss = false; this.setPaused(false); },
       onRestart: () => { this.setPaused(false); this.#requestRestart(); },
     });
     this.#pause.bind(ctx);
@@ -139,6 +159,13 @@ export class UISystem {
     // Pause needs its own key listener: while paused the engine loop is stopped,
     // so nothing is polling Input any more.
     this.#onKey = (e) => {
+      if (this.#inMenu) {
+        if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+          e.preventDefault();
+          this.#menu?.start();
+        }
+        return;   // no pausing a run that has not begun
+      }
       if (e.code !== 'Escape' && e.code !== 'KeyP') return;
       if (this.#gameOver?.visible) return;
       e.preventDefault();
@@ -146,9 +173,40 @@ export class UISystem {
       // Eat it here or the buffered press survives the stopped frames and
       // re-pauses the instant the loop resumes.
       ctx.input?.consume?.('pause');
+      this.#pausedByLockLoss = false;
       this.setPaused(!this.#paused);
     };
     addEventListener('keydown', this.#onKey);
+  }
+
+  /**
+   * Hold the run at the front door.
+   *
+   * The engine is stopped rather than merely ignored, so nothing spawns, no
+   * timer advances, and the arena behind the scrim is the frame it had already
+   * drawn. The HUD is hidden outright: a health bar and a wave counter behind a
+   * title screen advertise a run that has not started.
+   */
+  #openMenu() {
+    if (this.#inMenu || this.#dead) return;
+    this.#inMenu = true;
+    this.#hudLayer.classList.add('dim');
+    this.#menu?.show();
+    this.#ctx?.engine?.stop?.();
+  }
+
+  #startRun() {
+    if (!this.#inMenu) return;
+    this.#inMenu = false;
+    this.#hudLayer.classList.remove('dim');
+    // The wave director has been sitting in warmup with a stopped clock; reset
+    // so the first wave gets its full intro beat rather than firing instantly.
+    this.#ctx?.get('ai')?.waves?.reset?.();
+    this.#ctx?.engine?.start?.();
+    // Audio needs a user gesture, and clicking Start is one — but the click
+    // landed on a DOM button, so nudge the context here too.
+    const ac = this.#ctx?.get('audio')?.ac;
+    if (ac && ac.state !== 'running') ac.resume().catch(() => {});
   }
 
   #on(type, fn) { this.#unsubs.push(this.#ctx.events.on(type, fn)); }
@@ -159,6 +217,11 @@ export class UISystem {
     this.#on(EV.READY, () => {
       this.#ready = true;
       this.#loading?.finish();
+      // Deferred two frames on purpose: READY fires inside engine.init(), before
+      // start(), so stopping the engine immediately would leave a black canvas
+      // behind the menu. Letting it draw first means the arena itself is the
+      // backdrop, which is the best thing the game has to show.
+      setTimeout(() => this.#openMenu(), 120);
       this.#hudLayer.style.opacity = '';
       this.#hudLayer.animate(
         [{ opacity: 0, transform: 'translateY(1.4vmin)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -236,7 +299,36 @@ export class UISystem {
       const wave = typeof e === 'number' ? e : (e?.wave ?? e?.index ?? this.#stats.wave + 1);
       const count = e?.count ?? e?.total ?? e?.monsters ?? 0;
       this.#stats.wave = wave;
-      this.#banner?.announce(wave, count);
+      this.#banner?.announce(wave, count, {
+        final: e?.final | 0,
+        isBoss: !!e?.isBoss,
+        title: e?.title ?? null,
+      });
+    });
+
+    this.#on(EV.BOSS_SPAWN, (e) => {
+      this.#bossBar?.show(e?.name ?? 'BOSS');
+    });
+
+    this.#on(EV.BOSS_HEALTH, (e) => {
+      this.#bossBar?.set(e?.health01 ?? 0);
+    });
+
+    this.#on(EV.GAME_WON, () => {
+      if (this.#won) return;
+      this.#won = true;
+      this.#bossBar?.hide();
+      this.#combo?.clear(true);
+      this.#hudLayer.classList.add('dim');
+      // A beat before the screen: the last corpse should land, and the player
+      // deserves a moment to register that the fight is actually over.
+      setTimeout(() => {
+        if (this.#won) this.#victory?.show(this.#stats);
+      }, 900);
+    });
+
+    this.#on(EV.ENDLESS_START, () => {
+      this.#hudLayer.classList.remove('dim');
     });
 
     this.#on(EV.WAVE_CLEAR, (e) => {
@@ -252,8 +344,30 @@ export class UISystem {
 
     // Escape is swallowed by the browser when it releases pointer lock, so a
     // lock we did not release ourselves is the player asking to pause.
+    //
+    // But the browser also drops the lock on its own — window focus changes,
+    // an OS notification, a stray Escape — and this handler used to be one-way:
+    // it paused on loss and did NOTHING on regain, so the engine stopped and
+    // stayed stopped. To the player that is the game freezing for no reason,
+    // and the only cure was clicking back in and finding Resume. Regaining the
+    // lock now resumes, but only if the lock is why we paused: a deliberate
+    // Escape must still leave the menu up.
     this.#on('input:pointerlock', (locked) => {
-      if (!locked && this.#ready && !this.#paused && !this.#dead) this.setPaused(true);
+      if (!this.#ready || this.#dead || this.#inMenu) return;
+      if (!locked) {
+        // Only treat a dropped lock as "the player left". Chrome releases the
+        // lock on its own while the window is still focused and the player is
+        // still holding the keys down — pausing on that is the freeze that
+        // appears to happen for no reason. Mouse-look stops until they click
+        // back in, but movement, attacks and arrow-key look all keep working.
+        const left = document.hidden || !document.hasFocus();
+        if (left && !this.#paused) { this.#pausedByLockLoss = true; this.setPaused(true); }
+        return;
+      }
+      if (this.#paused && this.#pausedByLockLoss) {
+        this.#pausedByLockLoss = false;
+        this.setPaused(false);
+      }
     });
   }
 
@@ -285,6 +399,9 @@ export class UISystem {
   #requestRestart() {
     const ctx = this.#ctx;
     this.#gameOver?.hide();
+    this.#victory?.hide();
+    this.#bossBar?.hide();
+    this.#won = false;
     this.#dead = false;
     this.#deathT = -1;
     this.#health?.setDead(false);
@@ -376,6 +493,9 @@ export class UISystem {
     const player = combat?.player;
 
     if (this.#ready && !this.#dead && !this.#paused) this.#stats.time += udt;
+    // Unscaled, like the rest of the HUD: the boss bar has to keep draining
+    // through the hitstop of the blow that drained it.
+    this.#bossBar?.update(udt);
 
     // Gamepad Start. Keyboard pause is handled by our own key listener, which
     // must exist because this loop is stopped while the game is paused.
@@ -450,6 +570,9 @@ export class UISystem {
     this.#reticle?.dispose();
     this.#compass?.dispose();
     this.#pause?.dispose();
+    this.#menu?.dispose?.();
+    this.#bossBar?.dispose?.();
+    this.#victory?.dispose?.();
     this.#fxLayer.remove();
     this.#hudLayer.remove();
     this.#bannerLayer.remove();

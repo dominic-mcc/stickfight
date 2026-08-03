@@ -62,6 +62,9 @@ const COMBO_CLIPS = ['attack1', 'attack2', 'attack3'];
  * palm and the wood. Shorter fingers and a fatter knuckle block close it: the
  * hand now overlaps the shaft instead of hovering beside it.
  */
+// scratch: inverse hand matrix for the grip solve
+const _mInv = new THREE.Matrix4();
+
 const FIST_R = { x: 1.36, y: 0.30, z: 1.38 };
 const FIST_L = { x: 1.16, y: 0.58, z: 1.14 };
 
@@ -283,6 +286,25 @@ export class AnimSystem {
       this.shaftFist = this.shaftFist ?? new THREE.Vector3();
       const stretch = applyFistToAxis(FIST_R, s.shaftHand, this.shaftFist);
       s.obj.scale.copy(s.baseScale).divideScalar(stretch);
+
+      // ...and the same for its POSITION, which was the one thing the fist
+      // compensation missed. The club is a child of the hand, so the hand's
+      // (1.36, 0.30, 1.38) squash multiplies the grip offset computeGrip
+      // measured in *unscaled* hand space. The two errors compound in the worst
+      // possible way: the 4.3cm along-the-fingers offset becomes 1.3cm, sliding
+      // the grip back onto the wrist, while the 2.6cm palm offset becomes
+      // 3.6cm, pushing the shaft off the palm. The result is a club lying
+      // across the OUTSIDE of the fist instead of through it — which is exactly
+      // what it looked like. The left grip below has always pre-divided; the
+      // right hand simply never did.
+      s.basePos = s.basePos ?? s.obj.position.clone();
+      s.obj.position.set(
+        s.basePos.x / FIST_R.x, s.basePos.y / FIST_R.y, s.basePos.z / FIST_R.z
+      );
+      // The pre-divide restores the offset computeGrip intended, but that offset
+      // was itself authored by eye against a rig it did not measure. Re-centring
+      // (below, once the pose exists) solves it instead of trusting it.
+      this.gripCentred = false;
       // Length is calibrated lazily, on the first quiet frame — see
       // #holdStickLength. It cannot be derived here: the prop's own units are
       // centimetres, the bone chain carries the rig's ~0.009 global scale, and
@@ -429,6 +451,7 @@ export class AnimSystem {
       : root.position.y;
     this.#footIK(ctx, world);
     this.#stickAim(dt);
+    this.#centreGripOnFist();
     this.#handIK();
     // Last, deliberately. The aim solvers rewrite the wrist's local rotation
     // against a parent chain that carries a NON-uniform scale, and a rotation
@@ -922,6 +945,62 @@ export class AnimSystem {
    * way the lever on the end of it is facing — which is the part an audience
    * actually watches during a swing.
    */
+  /**
+   * Slide the club along its own perpendicular until the shaft passes through
+   * the centre of the fist.
+   *
+   * Every previous attempt at the grip tuned constants by eye — GRIP.intoPalm,
+   * GRIP.alongFingers — and every one of them left the shaft lying across the
+   * OUTSIDE of the fist, because the number they were authored against was the
+   * wrist, not the fist centre. Measured: 3.1cm off, on a fist about 4cm across.
+   *
+   * This solves it instead. The fist centre is half a squashed finger length
+   * along the hand's local +Y; the correction is the vector from the nearest
+   * point on the shaft to that centre, expressed in the stick's parent space.
+   * Translating the club cannot rotate it, so the shaft direction is unchanged
+   * and a single pass is exact — no iteration, no tuning.
+   *
+   * Runs once per calibration rather than per frame: the offset is a property
+   * of the rig and the prop, not of the pose.
+   */
+  #centreGripOnFist() {
+    if (this.gripCentred) return;
+    const s = this.stickRef;
+    const hand = this.binding?.bones?.RightHand;
+    if (!s?.obj || !hand) return;
+
+    const end = this.binding.bones.RightHand_end;
+    const fingerLen = end?.position?.y;
+    if (!fingerLen) return;
+
+    hand.updateWorldMatrix(true, false);
+    s.obj.updateWorldMatrix(false, false);
+
+    // Fist centre, world. hand.matrixWorld already carries the fist squash, so
+    // the unscaled half-length lands in the right place automatically.
+    this._v.set(0, fingerLen * 0.5, 0).applyMatrix4(hand.matrixWorld);
+
+    // Shaft: origin + normalised local +Y, both in world.
+    this._v2.setFromMatrixPosition(s.obj.matrixWorld);
+    this._v3.set(0, 1, 0).transformDirection(s.obj.matrixWorld).normalize();
+
+    // Nearest point on the shaft line to the fist centre.
+    const along = this._target.copy(this._v).sub(this._v2).dot(this._v3);
+    this._target.copy(this._v2).addScaledVector(this._v3, along);
+
+    // Correction, converted from world into the hand's local space by taking
+    // the difference of the two points *after* the inverse transform — which
+    // handles the hand's non-uniform scale correctly, where a direction
+    // transform would not.
+    _mInv.copy(hand.matrixWorld).invert();
+    this._v.applyMatrix4(_mInv);         // fist centre, hand-local
+    this._target.applyMatrix4(_mInv);    // nearest shaft point, hand-local
+    s.obj.position.add(this._v.sub(this._target));
+
+    s.basePos = s.obj.position.clone();  // so a re-calibration starts from here
+    this.gripCentred = true;
+  }
+
   #stickAim(dt) {
     const s = this.stickRef;
     if (!s) return;

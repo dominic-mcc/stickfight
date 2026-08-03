@@ -51,8 +51,18 @@ export const EV = {
   PICKUP: 'pickup:collected',
 
   // --- game flow ------------------------------------------------------------
+  /** { wave:number, count:number, final:number, isBoss:bool, title?:string } */
   WAVE_START: 'game:waveStart',
+  /** { wave:number, final:number } */
   WAVE_CLEAR: 'game:waveClear',
+  /** { monster, name:string } the final-wave boss has entered */
+  BOSS_SPAWN: 'game:bossSpawn',
+  /** { monster, health01:number } boss health changed; drives the boss bar */
+  BOSS_HEALTH: 'game:bossHealth',
+  /** { wave:number, endless:bool } the run was WON — the boss is down */
+  GAME_WON: 'game:won',
+  /** player chose to keep playing past the victory screen */
+  ENDLESS_START: 'game:endless',
   GAME_OVER: 'game:over',
   READY: 'game:ready',
   /** { loaded:number, total:number, label:string } */
