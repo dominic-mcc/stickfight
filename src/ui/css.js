@@ -720,6 +720,98 @@ export function CSS() {
   100% { opacity: 0; transform: skewX(var(--skew)) translateX(-3.4vmin) scale(0.88); filter: brightness(1) blur(4px); }
 }
 #ui-root .keys { display: flex; align-items: center; gap: 0.45vmin; }
+
+/* ---------------------------------------------------------------- boss bar */
+/* Top-centre, because that is where the eye goes when something enormous
+   arrives, and it must never collide with the wave slab below it. */
+#ui-root .boss {
+  position: absolute; top: 2.2vmin; left: 50%; transform: translate(-50%, 0);
+  width: min(58vmin, 62vw); opacity: 0; display: none;
+}
+#ui-root .boss.on { display: block; }
+/* The .stk stroke clone is absolutely positioned at left:0, which lines up only
+   under left-aligned text — under a centred label it sits off to one side and
+   the name reads doubled. Span the full width and centre the clone too. */
+#ui-root .boss-name::before { left: 0; right: 0; text-align: center; }
+#ui-root .boss-name {
+  text-align: center; margin-bottom: 0.7vmin;
+  font: 900 clamp(12px, 1.9vmin, 24px)/1 var(--f-display);
+  letter-spacing: 0.14em; color: var(--paper);
+}
+#ui-root .boss-track {
+  position: relative; height: clamp(10px, 1.5vmin, 18px);
+  background: rgba(10,7,18,0.82);
+  border: 2px solid rgba(10,7,18,0.95); border-radius: 3px;
+  box-shadow: 0 2px 0 rgba(10,7,18,0.6), inset 0 2px 6px rgba(0,0,0,0.55);
+  overflow: hidden;
+}
+#ui-root .boss-fill, #ui-root .boss-chip {
+  position: absolute; inset: 0; transform-origin: left center;
+  will-change: transform;
+}
+/* Chip sits UNDER the fill and lags it, so a big hit shows a bright wound. */
+#ui-root .boss-chip { background: linear-gradient(180deg, #ffd9a2, #b8452c); opacity: 0.55; }
+#ui-root .boss-fill { background: linear-gradient(180deg, #ff8d5a 0%, #e0392b 55%, #8e1f2a 100%); }
+#ui-root .boss-gloss {
+  position: absolute; inset: 0 0 55% 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.30), rgba(255,255,255,0));
+  pointer-events: none;
+}
+#ui-root .boss.low .boss-track { animation: bossPulse 0.62s ease-in-out infinite; }
+@keyframes bossPulse {
+  0%, 100% { box-shadow: 0 2px 0 rgba(10,7,18,0.6), inset 0 2px 6px rgba(0,0,0,0.55); }
+  50% { box-shadow: 0 0 2.4vmin rgba(255,90,70,0.75), inset 0 2px 6px rgba(0,0,0,0.55); }
+}
+
+/* The finale's announcement runs hotter than an ordinary wave slab. */
+#ui-root .wav.boss .wav-slab {
+  background: linear-gradient(180deg, #3a1220 0%, #200a16 100%);
+  border-color: var(--gold);
+}
+
+/* ----------------------------------------------------------- victory screen */
+#ui-root .vic {
+  position: absolute; inset: 0; display: none; place-items: center;
+  pointer-events: none; z-index: 40;
+}
+#ui-root .vic.on { display: grid; }
+#ui-root .vic-scrim {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(60,26,10,0.62), rgba(8,6,14,0.93) 72%);
+}
+#ui-root .vic-panel {
+  position: relative; text-align: center; padding: 4vmin 6vmin;
+  display: flex; flex-direction: column; align-items: center; gap: 1.1vmin;
+}
+#ui-root .vic-kicker { color: var(--gold); letter-spacing: 0.34em; }
+#ui-root .vic-t {
+  font: 900 clamp(38px, 11vmin, 132px)/0.92 var(--f-display);
+  letter-spacing: 0.02em; color: var(--paper);
+  transform: skewX(-6deg);
+  animation: vicIn 780ms cubic-bezier(0.16,1.5,0.3,1) both;
+}
+@keyframes vicIn {
+  0% { opacity: 0; transform: skewX(-6deg) scale(0.7) translateY(2vmin); }
+  100% { opacity: 1; transform: skewX(-6deg) scale(1) translateY(0); }
+}
+#ui-root .vic-sub { color: rgba(255,244,224,0.66); letter-spacing: 0.16em; }
+#ui-root .vic-stats { margin: 1.6vmin 0 0.6vmin; display: flex; flex-direction: column; gap: 0.5vmin; min-width: min(46vmin, 76vw); }
+#ui-root .vic-row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 3vmin;
+  padding: 0.55vmin 1.2vmin;
+  background: rgba(255,244,224,0.045);
+  border-left: 3px solid var(--gold);
+  animation: vicRow 520ms cubic-bezier(0.16,1,0.3,1) both;
+  animation-delay: calc(260ms + var(--i) * 110ms);
+}
+@keyframes vicRow {
+  0% { opacity: 0; transform: translateX(-1.4vmin); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+#ui-root .vic-v { font: 900 clamp(15px, 2.3vmin, 30px)/1 var(--f-display); color: var(--paper); }
+#ui-root .vic-btns { margin-top: 1.8vmin; display: flex; gap: 1.2vmin; pointer-events: auto; }
+#ui-root .vic-foot { margin-top: 1vmin; color: rgba(255,244,224,0.4); letter-spacing: 0.1em; }
+
 /* Separator between alternative bindings ("LMB / J"). Deliberately unstyled as
    punctuation — giving it a cap would imply a key that does not exist. */
 #ui-root .key-or {

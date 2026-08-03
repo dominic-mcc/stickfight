@@ -13,20 +13,66 @@ import { KIND, KINDS, KIND_LIST } from './Kinds.js';
  *  - Every spawn is spaced out in time and in space, and always away from the
  *    player. Nothing materialises behind your shoulder.
  *  - A breather between waves. The gap is where the player exhales.
+ *
+ * The run is FINITE. It used to grow its budget forever with the cap saturated
+ * at five, so the only possible ending was death and the only goal was
+ * "survive longer than last time" — the weakest goal a game can offer. Now it
+ * runs to FINAL_WAVE and climaxes in a boss the player can actually beat.
+ * Winning is what makes someone start a second run; surviving is not.
+ *
+ * Endless mode still exists, but as something you unlock by finishing, not as
+ * the default state of having no destination.
  */
 
 const FIRST_DELAY = 2.4;
 const WAVE_GAP = 4.2;
 const SPAWN_SPACING = 0.42;
 
+/** Length of a run. Long enough to build a rhythm, short enough to retry. */
+export const FINAL_WAVE = 10;
+
+/**
+ * The finale. A scaled-up Baron rather than a new creature: he already
+ * telegraphs enormously and is visibly embarrassed when he whiffs, which is
+ * the funniest thing in the roster and reads even better at triple size. It
+ * also costs no new art.
+ *
+ * Health is the lever that makes it a *fight* rather than a bigger monster —
+ * long enough to learn his rhythm, short enough that a mistake isn't fatal to
+ * ten minutes of work.
+ */
+const BOSS = {
+  name: 'SIR CLANGWORTH THE ENORMOUS',
+  scale: 2.35,
+  healthMul: 9.0,
+  massMul: 3.2,
+};
+
+/**
+ * Named waves. Titles are the cheap half of curiosity: the roster was already
+ * gated by `minWave`, so new kinds do arrive on schedule — nothing ever
+ * announced it. Naming the wave turns an unremarked spawn into a reveal.
+ */
+const TITLES = {
+  1: 'JUST A FEW OF THEM',
+  2: 'THEY BROUGHT A FRIEND',
+  3: 'SOMETHING BIGGER',
+  5: 'HALFWAY. THEY NOTICED.',
+  7: 'THIS IS GETTING SILLY',
+  9: 'ONE MORE BEFORE THE BIG ONE',
+  10: 'SIR CLANGWORTH THE ENORMOUS',
+};
+
 export class WaveDirector {
   constructor(sys, rng) {
     this.sys = sys;
     this.rng = rng;
     this.wave = 0;
-    this.phase = 'warmup';       // warmup | spawning | fighting | breather
+    this.phase = 'warmup';       // warmup | spawning | fighting | breather | done
     this.timer = FIRST_DELAY;
     this.queue = [];
+    this.endless = false;        // set once the player continues past victory
+    this.boss = null;
     this.spawnTimer = 0;
     this.points = [];
     this._fallback = [];
@@ -38,7 +84,20 @@ export class WaveDirector {
     this.phase = 'warmup';
     this.timer = FIRST_DELAY;
     this.queue.length = 0;
+    this.endless = false;
+    this.boss = null;
   }
+
+  /** Called by the victory screen when the player chooses to keep going. */
+  continueEndless() {
+    if (this.phase !== 'done') return;
+    this.endless = true;
+    this.boss = null;
+    this.phase = 'breather';
+    this.timer = WAVE_GAP;
+  }
+
+  get isFinalWave() { return !this.endless && this.wave >= FINAL_WAVE; }
 
   update(dt, s) {
     switch (this.phase) {
@@ -62,10 +121,20 @@ export class WaveDirector {
 
       case 'fighting':
         if (this.sys.aliveCount === 0) {
-          this.sys.emitWaveClear(this.wave);
-          this.phase = 'breather';
-          this.timer = WAVE_GAP;
+          this.sys.emitWaveClear(this.wave, FINAL_WAVE);
+          if (this.isFinalWave) {
+            // The run has an ending, and this is it.
+            this.phase = 'done';
+            this.boss = null;
+            this.sys.emitGameWon(this.wave);
+          } else {
+            this.phase = 'breather';
+            this.timer = WAVE_GAP;
+          }
         }
+        break;
+
+      case 'done':
         break;
     }
   }
@@ -85,7 +154,11 @@ export class WaveDirector {
     this.#refreshPoints();
     this.phase = 'spawning';
     this.spawnTimer = 0.25;
-    this.sys.emitWaveStart(this.wave, this.queue.length);
+    this.sys.emitWaveStart(this.wave, this.queue.length, {
+      final: this.endless ? 0 : FINAL_WAVE,
+      isBoss: this.isFinalWave,
+      title: this.endless ? null : (TITLES[this.wave] ?? null),
+    });
   }
 
   /**
@@ -96,7 +169,21 @@ export class WaveDirector {
   #compose(wave) {
     const q = this.queue;
     q.length = 0;
-    let budget = 2.2 + wave * 1.85;
+
+    // The finale is authored, not rolled: one enormous Baron plus a small
+    // honour guard. A boss produced by the budget sampler would be "wave 9 but
+    // slightly more", and a climax has to feel different in kind, not degree.
+    if (this.isFinalWave) {
+      q.push(KIND.RUNT, KIND.RUNT, KIND.BLOB, KIND.BARON);   // popped from the end
+      return;
+    }
+
+    // Difficulty ramps toward the finale rather than growing without limit, so
+    // wave 9 is the hardest ordinary fight and the boss is the spike after it.
+    const t = Math.min(1, wave / FINAL_WAVE);
+    let budget = this.endless
+      ? 2.2 + wave * 1.85
+      : 2.2 + wave * 1.55 + t * t * 4.0;
 
     // buy from the most expensive unlocked kind downward, with a bit of noise
     const affordable = [];
@@ -158,6 +245,9 @@ export class WaveDirector {
   }
 
   /** Picks the marker that is far from the player but not the same one twice. */
+  /** True when this queue entry is the finale's headliner. */
+  #isBossEntry(kind) { return this.isFinalWave && kind === KIND.BARON; }
+
   #spawn(kind, s) {
     if (!this.points.length) this.#refreshPoints();
     let best = null, bestScore = -Infinity;
@@ -176,6 +266,11 @@ export class WaveDirector {
     const p = this.points[best];
     const jx = this.rng.range(-1.1, 1.1);
     const jz = this.rng.range(-1.1, 1.1);
-    this.sys.spawn(kind, p.x + jx, p.z + jz);
+    const boss = this.#isBossEntry(kind);
+    const m = this.sys.spawn(kind, p.x + jx, p.z + jz, boss ? BOSS : null);
+    if (boss && m) {
+      this.boss = m;
+      this.sys.emitBossSpawn(m, BOSS.name);
+    }
   }
 }

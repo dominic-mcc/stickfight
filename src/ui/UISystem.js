@@ -13,6 +13,8 @@ import { ControlHints } from './ControlHints.js';
 import { Reticle } from './Reticle.js';
 import { HurtCompass } from './HurtCompass.js';
 import { PauseMenu } from './PauseMenu.js';
+import { BossBar } from './BossBar.js';
+import { VictoryScreen } from './VictoryScreen.js';
 
 const DEATH_DELAY = 1.15;     // let the death animation land before the verdict
 
@@ -51,6 +53,8 @@ export class UISystem {
   #vignette; #flash; #flashA;
 
   #loading; #health; #combo; #dmg; #banner; #gameOver; #hints; #reticle; #pause; #compass;
+  #bossBar; #victory;
+  #won = false;
 
   #unsubs = [];
   #onKey = null; #onResize = null;
@@ -119,6 +123,15 @@ export class UISystem {
     this.#banner = new WaveBanner(this.#bannerLayer, this.#hudLayer, (band) => this.#publishBand(band));
     if (!ControlHints.seen()) this.#hints = new ControlHints(this.#hudLayer);
 
+    this.#bossBar = new BossBar(this.#hudLayer);
+    this.#victory = new VictoryScreen(this.#root, {
+      onRestart: () => this.#requestRestart(),
+      onEndless: () => {
+        this.#won = false;
+        this.#ctx?.get('ai')?.waves?.continueEndless?.();
+        this.#ctx?.events.emit(EV.ENDLESS_START, {});
+      },
+    });
     this.#gameOver = new GameOverScreen(this.#root, () => this.#requestRestart());
     this.#pause = new PauseMenu(this.#root, {
       onResume: () => this.setPaused(false),
@@ -236,7 +249,36 @@ export class UISystem {
       const wave = typeof e === 'number' ? e : (e?.wave ?? e?.index ?? this.#stats.wave + 1);
       const count = e?.count ?? e?.total ?? e?.monsters ?? 0;
       this.#stats.wave = wave;
-      this.#banner?.announce(wave, count);
+      this.#banner?.announce(wave, count, {
+        final: e?.final | 0,
+        isBoss: !!e?.isBoss,
+        title: e?.title ?? null,
+      });
+    });
+
+    this.#on(EV.BOSS_SPAWN, (e) => {
+      this.#bossBar?.show(e?.name ?? 'BOSS');
+    });
+
+    this.#on(EV.BOSS_HEALTH, (e) => {
+      this.#bossBar?.set(e?.health01 ?? 0);
+    });
+
+    this.#on(EV.GAME_WON, () => {
+      if (this.#won) return;
+      this.#won = true;
+      this.#bossBar?.hide();
+      this.#combo?.clear(true);
+      this.#hudLayer.classList.add('dim');
+      // A beat before the screen: the last corpse should land, and the player
+      // deserves a moment to register that the fight is actually over.
+      setTimeout(() => {
+        if (this.#won) this.#victory?.show(this.#stats);
+      }, 900);
+    });
+
+    this.#on(EV.ENDLESS_START, () => {
+      this.#hudLayer.classList.remove('dim');
     });
 
     this.#on(EV.WAVE_CLEAR, (e) => {
@@ -285,6 +327,9 @@ export class UISystem {
   #requestRestart() {
     const ctx = this.#ctx;
     this.#gameOver?.hide();
+    this.#victory?.hide();
+    this.#bossBar?.hide();
+    this.#won = false;
     this.#dead = false;
     this.#deathT = -1;
     this.#health?.setDead(false);
@@ -376,6 +421,9 @@ export class UISystem {
     const player = combat?.player;
 
     if (this.#ready && !this.#dead && !this.#paused) this.#stats.time += udt;
+    // Unscaled, like the rest of the HUD: the boss bar has to keep draining
+    // through the hitstop of the blow that drained it.
+    this.#bossBar?.update(udt);
 
     // Gamepad Start. Keyboard pause is handled by our own key listener, which
     // must exist because this loop is stopped while the game is paused.
@@ -450,6 +498,8 @@ export class UISystem {
     this.#reticle?.dispose();
     this.#compass?.dispose();
     this.#pause?.dispose();
+    this.#bossBar?.dispose?.();
+    this.#victory?.dispose?.();
     this.#fxLayer.remove();
     this.#hudLayer.remove();
     this.#bannerLayer.remove();
