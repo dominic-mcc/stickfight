@@ -15,7 +15,10 @@
     "verify:restart": "node tools/verify-restart.mjs",
     "serve": "node tools/serve.mjs --port 5173 --dir dist",
     "verify:audio-recovery": "node tools/verify-audio-recovery.mjs",
-    "verify:pickups": "node tools/verify-pickups.mjs"
+    "verify:pickups": "node tools/verify-pickups.mjs",
+    "verify:nofreeze": "node tools/verify-nofreeze.mjs",
+    "verify:arc": "node tools/verify-run-arc.mjs",
+    "verify:props": "node tools/verify-propcombat.mjs"
   },
   "keywords": [],
   "author": "",

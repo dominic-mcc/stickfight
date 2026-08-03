@@ -63,6 +63,9 @@ export class UISystem {
 
   #ready = false;
   #paused = false;
+  // True when the pause came from the browser dropping pointer lock rather than
+  // from the player asking. Only that kind of pause auto-resumes.
+  #pausedByLockLoss = false;
   #dead = false;
   #deathT = -1;
   #vig = 0;
@@ -134,7 +137,7 @@ export class UISystem {
     });
     this.#gameOver = new GameOverScreen(this.#root, () => this.#requestRestart());
     this.#pause = new PauseMenu(this.#root, {
-      onResume: () => this.setPaused(false),
+      onResume: () => { this.#pausedByLockLoss = false; this.setPaused(false); },
       onRestart: () => { this.setPaused(false); this.#requestRestart(); },
     });
     this.#pause.bind(ctx);
@@ -159,6 +162,7 @@ export class UISystem {
       // Eat it here or the buffered press survives the stopped frames and
       // re-pauses the instant the loop resumes.
       ctx.input?.consume?.('pause');
+      this.#pausedByLockLoss = false;
       this.setPaused(!this.#paused);
     };
     addEventListener('keydown', this.#onKey);
@@ -294,8 +298,30 @@ export class UISystem {
 
     // Escape is swallowed by the browser when it releases pointer lock, so a
     // lock we did not release ourselves is the player asking to pause.
+    //
+    // But the browser also drops the lock on its own — window focus changes,
+    // an OS notification, a stray Escape — and this handler used to be one-way:
+    // it paused on loss and did NOTHING on regain, so the engine stopped and
+    // stayed stopped. To the player that is the game freezing for no reason,
+    // and the only cure was clicking back in and finding Resume. Regaining the
+    // lock now resumes, but only if the lock is why we paused: a deliberate
+    // Escape must still leave the menu up.
     this.#on('input:pointerlock', (locked) => {
-      if (!locked && this.#ready && !this.#paused && !this.#dead) this.setPaused(true);
+      if (!this.#ready || this.#dead) return;
+      if (!locked) {
+        // Only treat a dropped lock as "the player left". Chrome releases the
+        // lock on its own while the window is still focused and the player is
+        // still holding the keys down — pausing on that is the freeze that
+        // appears to happen for no reason. Mouse-look stops until they click
+        // back in, but movement, attacks and arrow-key look all keep working.
+        const left = document.hidden || !document.hasFocus();
+        if (left && !this.#paused) { this.#pausedByLockLoss = true; this.setPaused(true); }
+        return;
+      }
+      if (this.#paused && this.#pausedByLockLoss) {
+        this.#pausedByLockLoss = false;
+        this.setPaused(false);
+      }
     });
   }
 
