@@ -283,6 +283,21 @@ export class AnimSystem {
       this.shaftFist = this.shaftFist ?? new THREE.Vector3();
       const stretch = applyFistToAxis(FIST_R, s.shaftHand, this.shaftFist);
       s.obj.scale.copy(s.baseScale).divideScalar(stretch);
+
+      // ...and the same for its POSITION, which was the one thing the fist
+      // compensation missed. The club is a child of the hand, so the hand's
+      // (1.36, 0.30, 1.38) squash multiplies the grip offset computeGrip
+      // measured in *unscaled* hand space. The two errors compound in the worst
+      // possible way: the 4.3cm along-the-fingers offset becomes 1.3cm, sliding
+      // the grip back onto the wrist, while the 2.6cm palm offset becomes
+      // 3.6cm, pushing the shaft off the palm. The result is a club lying
+      // across the OUTSIDE of the fist instead of through it — which is exactly
+      // what it looked like. The left grip below has always pre-divided; the
+      // right hand simply never did.
+      s.basePos = s.basePos ?? s.obj.position.clone();
+      s.obj.position.set(
+        s.basePos.x / FIST_R.x, s.basePos.y / FIST_R.y, s.basePos.z / FIST_R.z
+      );
       // Length is calibrated lazily, on the first quiet frame — see
       // #holdStickLength. It cannot be derived here: the prop's own units are
       // centimetres, the bone chain carries the rig's ~0.009 global scale, and
