@@ -106,6 +106,8 @@ export class AudioSystem {
   // reason a dead one stays reachable
   #monsterState = new WeakMap();
   #updateFailed = false;
+  #failCount = 0;
+  #retryT = 0;
 
   // swing tracking — the whoosh waits for the stick to actually move
   #stickPrev = new THREE.Vector3();
@@ -876,8 +878,23 @@ export class AudioSystem {
   /* ---------------------------------------------------------------------- */
 
   update(dt, ctx) {
-    if (!this.ac || !this.ready || this.#updateFailed) return;
+    if (!this.ac || !this.ready) return;
+
+    // The watchdog runs BEFORE the failure gate, deliberately. It used to live
+    // after it, which meant a single exception in the audio update disabled the
+    // one thing capable of bringing audio back — recovery switched off by the
+    // fault it exists to recover from.
     this.#watchdog(ctx.clock.unscaledDt || dt);
+
+    if (this.#updateFailed) {
+      // Not permanent any more. A transient throw (a monster recycled mid-walk,
+      // a prop freed between frames) used to mute audio for the rest of the
+      // session; now we neutralise the graph, wait, and try again.
+      this.#retryT -= ctx.clock.unscaledDt || dt;
+      if (this.#retryT <= 0) this.#updateFailed = false;
+      return;
+    }
+
     const now = this.ac.currentTime;
     // audio must not slow down during hitstop, so everything here runs on
     // unscaled time
@@ -899,8 +916,67 @@ export class AudioSystem {
       this.music?.schedule(now);
     } catch (err) {
       this.#updateFailed = true;
-      console.error('[audio] update disabled after error:', err);
+      this.#failCount++;
+      // Critical: a throw while the hitstop freeze is applied would otherwise
+      // strand the graph mid-transform — music lowpassed to 620Hz, foley ducked
+      // to 0.06, pitch bent down — with the restore branch unreachable because
+      // this very method is what runs it. That is silence that outlives the
+      // frame that caused it, and it is why "I hit a monster and the sound
+      // went away" was survivable only by alt-tabbing.
+      this.#safeRestore();
+      this.#retryT = Math.min(8, 1.5 * this.#failCount);
+      console.error(
+        `[audio] update threw (${this.#failCount}), graph restored, retrying in ${this.#retryT.toFixed(1)}s:`,
+        err,
+      );
     }
+  }
+
+  /**
+   * Put the mix back to a neutral, audible state. Safe to call at any time and
+   * from any state — every parameter here is set to the value it would hold
+   * with nothing happening.
+   */
+  #safeRestore() {
+    if (!this.ac) return;
+    const now = this.ac.currentTime;
+    const set = (param, v, tc = 0.05) => {
+      try {
+        param.cancelScheduledValues(now);
+        param.setTargetAtTime(v, now, tc);
+      } catch { /* param detached */ }
+    };
+    try {
+      this.#frozen = false;
+      this.#bendRelease = 0;
+      this.music?.setBend(0, 0.05);
+      if (this.musicFilter) set(this.musicFilter.frequency, 20000, 0.05);
+      if (this.foleyDuck) set(this.foleyDuck.gain, 1);
+      if (this.musicDuck) set(this.musicDuck.gain, 1);
+      if (this.reverbReturn) set(this.reverbReturn.gain, this.#reverbBase, 0.1);
+      const cfg = this.#ctx?.config?.audio;
+      if (this.sfxBus) set(this.sfxBus.gain, cfg?.sfxGain ?? 0.9);
+      if (this.musicBus) set(this.musicBus.gain, cfg?.musicGain ?? 0.42);
+      if (this.master) set(this.master.gain, cfg?.masterGain ?? 0.8);
+    } catch (err) {
+      console.error('[audio] safeRestore failed:', err);
+    }
+  }
+
+  /** Observable state — #updateFailed is private and was invisible to tests. */
+  diagnostics() {
+    const gv = (n) => (n?.gain ? n.gain.value : null);
+    return {
+      state: this.ac?.state ?? 'none',
+      ready: !!this.ready,
+      updateFailed: this.#updateFailed,
+      failCount: this.#failCount,
+      retryIn: +this.#retryT.toFixed(2),
+      frozen: this.#frozen,
+      master: gv(this.master), sfx: gv(this.sfxBus), music: gv(this.musicBus),
+      voice: gv(this.voiceBus), musicDuck: gv(this.musicDuck), foleyDuck: gv(this.foleyDuck),
+      musicFilterHz: this.musicFilter?.frequency?.value ?? null,
+    };
   }
 
   #updateListener(ctx) {

@@ -18,7 +18,9 @@
     "verify:pickups": "node tools/verify-pickups.mjs",
     "verify:nofreeze": "node tools/verify-nofreeze.mjs",
     "verify:arc": "node tools/verify-run-arc.mjs",
-    "verify:props": "node tools/verify-propcombat.mjs"
+    "verify:props": "node tools/verify-propcombat.mjs",
+    "verify:hitaudio": "node tools/verify-audio-hitstop.mjs",
+    "verify:all": "for t in audio audio-recovery audio-hitstop nofreeze restart run-arc propcombat pickups; do node tools/verify-$t.mjs || exit 1; done"
   },
   "keywords": [],
   "author": "",
