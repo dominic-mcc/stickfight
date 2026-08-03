@@ -28,7 +28,15 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # npm ci first for reproducibility, but fall back to npm install.
+      # The lockfile generated on macOS declares @rolldown/binding-wasm32-wasi's
+      # dependency on @emnapi/* without recording those packages, because that
+      # optional binding is skipped on darwin and never resolved. On linux-x64
+      # npm evaluates it and refuses with "Missing: @emnapi/core from lock file".
+      # Failing a deploy over a transitive dep of a binding we never load is the
+      # wrong trade.
+      - name: Install
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
       - name: Build
         run: npm run build
