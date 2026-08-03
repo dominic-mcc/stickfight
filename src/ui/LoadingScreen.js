@@ -64,6 +64,10 @@ export class LoadingScreen {
           </div>
           <p class="load-tip"></p>
         </div>
+        <div class="credit">
+          <div class="credit-by cap">created by <b>Noureddine Haouari</b></div>
+          <div class="credit-link cap">learn more about AI through <b>GPT4AR.com</b></div>
+        </div>
       </div>`);
     parent.appendChild(this.#root);
 

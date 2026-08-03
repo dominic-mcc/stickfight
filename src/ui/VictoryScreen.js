@@ -34,6 +34,12 @@ export class VictoryScreen {
             <button class="btn ghost" type="button" data-a="again"><span>New run</span></button>
           </div>
           <div class="vic-foot cap">keep going carries your run into endless waves</div>
+          <div class="credit vic-credit">
+            <div class="credit-by cap">created by <b>Noureddine Haouari</b></div>
+            <a class="credit-link cap" href="https://GPT4AR.com" target="_blank" rel="noopener noreferrer">
+              learn more about AI through <b>GPT4AR.com</b>
+            </a>
+          </div>
         </div>
       </div>`);
 

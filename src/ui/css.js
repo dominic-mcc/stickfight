@@ -721,6 +721,31 @@ export function CSS() {
 }
 #ui-root .keys { display: flex; align-items: center; gap: 0.45vmin; }
 
+/* ------------------------------------------------------------------ credits */
+/* Quiet by default and warm on the accent word, so it reads as a signature
+   rather than as UI competing with the game. */
+#ui-root .credit {
+  display: flex; flex-direction: column; align-items: center; gap: 0.35vmin;
+  text-align: center;
+}
+#ui-root .credit .cap { color: rgba(255,244,224,0.42); letter-spacing: 0.2em; }
+#ui-root .credit b { color: var(--paper); font-weight: 900; letter-spacing: 0.12em; }
+#ui-root .credit-link { text-decoration: none; transition: color 0.18s var(--e-out); }
+#ui-root .credit-link b { color: var(--gold); }
+#ui-root a.credit-link { pointer-events: auto; cursor: pointer; }
+#ui-root a.credit-link:hover b { color: var(--amber-hot); text-decoration: underline; }
+#ui-root a.credit-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+
+/* Loading screen: pinned to the bottom, clear of the progress block. */
+#ui-root .load .credit {
+  position: absolute; left: 50%; bottom: 3.2vmin; transform: translateX(-50%);
+  width: max-content;
+}
+/* Pause menu: sits under the buttons as a footer. */
+#ui-root .pz-credit { margin-top: 1.6vmin; }
+#ui-root .vic-credit { margin-top: 2.2vmin; }
+
+
 /* ---------------------------------------------------------------- boss bar */
 /* Top-centre, because that is where the eye goes when something enormous
    arrives, and it must never collide with the wave slab below it. */
